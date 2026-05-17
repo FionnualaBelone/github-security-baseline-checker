@@ -1,0 +1,16 @@
+version: 1
+name: github-security-baseline
+description: Baseline repository checks for GitHub Actions, ownership, and dependency hygiene.
+fail_on:
+  - high
+rules:
+  # This is the GitHub Actions supply-chain control:
+  # actions/checkout@v4 fails, actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d passes.
+  github_actions:
+    require_full_sha: true
+    require_workflow_permissions: true
+    allow_local_actions: true
+    allowed_mutable_refs: []
+  repository:
+    require_codeowners: true
+    require_dependabot: true
