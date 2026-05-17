@@ -1,0 +1,67 @@
+name: Security Baseline Fleet
+
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      organization:
+        description: GitHub organisation to discover repositories from. Defaults to the current repository owner.
+        required: false
+        type: string
+      repositories:
+        description: Optional JSON array override, for example ["org/service-a","org/service-b"].
+        required: false
+        type: string
+      create_issue:
+        description: Create or update tracking issues in target repositories.
+        required: false
+        default: true
+        type: boolean
+      project_name:
+        description: GitHub Project title to add tracking issues to. Leave empty to skip project attachment.
+        required: false
+        default: "security test"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+  repository-projects: write
+
+jobs:
+  build-matrix:
+    name: Discover repositories
+    runs-on: ubuntu-latest
+    outputs:
+      repositories: ${{ steps.repositories.outputs.repositories }}
+    env:
+      GH_TOKEN: ${{ secrets.SECURITY_BASELINE_TOKEN || github.token }}
+    steps:
+      - name: Select repositories
+        id: repositories
+        env:
+          ORGANIZATION: ${{ inputs.organization || github.repository_owner }}
+          MANUAL_REPOSITORIES: ${{ inputs.repositories }}
+        run: |
+          set -euo pipefail
+          if [ -n "${MANUAL_REPOSITORIES:-}" ]; then
+            repositories="$MANUAL_REPOSITORIES"
+          else
+            repositories="$(gh repo list "$ORGANIZATION" \
+              --limit 1000 \
+              --json nameWithOwner,isArchived \
+              --jq '[.[] | select(.isArchived == false) | .nameWithOwner]')"
+          fi
+          repositories="$(python3 - <<'PY' "$repositories"
+          import json
+          import sys
+          repos = json.loads(sys.argv[1])
+          if not isinstance(repos, list) or not all(isinstance(repo, str) and "/" in repo for repo in repos):
+              raise SystemExit("repositories must be a JSON array of OWNER/REPO strings")
+          if not repos:
+              raise SystemExit("repository discovery returned no repositories")
+          print(json.dumps(repos, separators=(",", ":")))
+          PY
+          )"
+          echo "repositories=$repositories" >> "$GITHUB_OUTPUT"
