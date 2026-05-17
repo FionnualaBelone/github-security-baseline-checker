@@ -26,7 +26,6 @@ configs/security-baseline-policy.yml              # policy-as-code rules used by
 docs/checks/*.txt                                 # plain-English explainer for each active check
 scripts/security_baseline_scan.py                 # dependency-free scanner
 scripts/security_dashboard.py                     # dashboard generator for scan JSON output
-examples/insecure-workflow.yml                    # sample input demonstrating detections
 ```
 
 ## How It Works
