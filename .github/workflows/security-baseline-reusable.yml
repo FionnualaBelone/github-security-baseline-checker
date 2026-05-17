@@ -1,0 +1,144 @@
+name: Security Baseline Reusable
+
+on:
+  workflow_call:
+    inputs:
+      target_repository:
+        description: Repository to scan in OWNER/REPO form.
+        required: false
+        type: string
+      create_issue:
+        description: Create or update a tracking issue when findings are present.
+        required: false
+        default: true
+        type: boolean
+      project_name:
+        description: GitHub Project title to add the tracking issue to. Leave empty to skip project attachment.
+        required: false
+        default: "security test"
+        type: string
+    secrets:
+      SECURITY_BASELINE_TOKEN:
+        description: Token with contents:read, issues:write, and Projects access on target repositories.
+        required: false
+  workflow_dispatch:
+    inputs:
+      target_repository:
+        description: Repository to scan in OWNER/REPO form. Defaults to this repository.
+        required: false
+        type: string
+      create_issue:
+        description: Create or update a tracking issue when findings are present.
+        required: false
+        default: true
+        type: boolean
+      project_name:
+        description: GitHub Project title to add the tracking issue to. Leave empty to skip project attachment.
+        required: false
+        default: "security test"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+  repository-projects: write
+
+jobs:
+  scan:
+    name: Scan repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TARGET_REPOSITORY: ${{ inputs.target_repository || github.repository }}
+      CREATE_ISSUE: ${{ inputs.create_issue }}
+      PROJECT_NAME: ${{ inputs.project_name }}
+      GH_TOKEN: ${{ secrets.SECURITY_BASELINE_TOKEN || github.token }}
+    steps:
+      - name: Clone security baseline repository
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" security-baseline
+
+      - name: Clone target repository
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${TARGET_REPOSITORY}.git" target-repository
+
+      - name: Run baseline scan
+        id: scan
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 security-baseline/scripts/security_baseline_scan.py target-repository \
+            --policy security-baseline/configs/security-baseline-policy.yml \
+            --output security-baseline-report.md \
+            --json-output security-baseline-report.json \
+            --repository-name "${TARGET_REPOSITORY}"
+
+      - name: Publish workflow summary
+        run: |
+          set -euo pipefail
+          cat security-baseline-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build dashboard
+        run: |
+          set -euo pipefail
+          python3 security-baseline/scripts/security_dashboard.py security-baseline-report.json \
+            --title "Security Baseline Dashboard: ${TARGET_REPOSITORY}" \
+            --markdown-output security-baseline-dashboard.md \
+            --html-output security-baseline-dashboard.html
+          cat security-baseline-dashboard.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update tracking issue
+        if: ${{ inputs.create_issue }}
+        run: |
+          set -euo pipefail
+          finding_count="$(python3 - <<'PY'
+          import json
+          with open("security-baseline-report.json", encoding="utf-8") as report:
+              print(len(json.load(report).get("findings", [])))
+          PY
+          )"
+          if [ "$finding_count" -eq 0 ]; then
+            echo "No findings present; skipping tracking issue."
+            exit 0
+          fi
+
+          title="Security baseline findings"
+          marker="<!-- security-baseline-automation -->"
+          body_file="issue-body.md"
+          {
+            echo "$marker"
+            echo
+            echo "Automated security baseline scan for \`${TARGET_REPOSITORY}\`."
+            echo
+            cat security-baseline-dashboard.md
+            echo
+            cat security-baseline-report.md
+          } > "$body_file"
+
+          issue_number="$(gh issue list \
+            --repo "$TARGET_REPOSITORY" \
+            --state open \
+            --search "$marker in:body" \
+            --json number \
+            --jq '.[0].number // empty')"
+
+          if [ -n "$issue_number" ]; then
+            gh issue edit "$issue_number" --repo "$TARGET_REPOSITORY" --body-file "$body_file"
+          else
+            issue_url="$(gh issue create --repo "$TARGET_REPOSITORY" --title "$title" --body-file "$body_file")"
+            issue_number="${issue_url##*/}"
+          fi
+
+          if [ -n "${PROJECT_NAME:-}" ]; then
+            if ! gh issue edit "$issue_number" --repo "$TARGET_REPOSITORY" --add-project "$PROJECT_NAME"; then
+              echo "::warning::Could not add issue #${issue_number} to GitHub Project '${PROJECT_NAME}'. Confirm the Project exists for the repository owner and the token has Projects access."
+            fi
+          fi
+
+      - name: Fail on policy violation
+        if: ${{ steps.scan.outcome == 'failure' }}
+        run: |
+          echo "Security baseline failed. See the workflow summary for findings."
+          exit 1

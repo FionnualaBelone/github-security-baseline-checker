@@ -65,3 +65,74 @@ jobs:
           PY
           )"
           echo "repositories=$repositories" >> "$GITHUB_OUTPUT"
+
+  scan:
+    name: Scan ${{ matrix.repository }}
+    needs: build-matrix
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: ${{ fromJson(needs.build-matrix.outputs.repositories) }}
+    uses: ./.github/workflows/security-baseline-reusable.yml
+    with:
+      target_repository: ${{ matrix.repository }}
+      create_issue: ${{ inputs.create_issue != false }}
+      project_name: ${{ inputs.project_name || 'security test' }}
+    secrets:
+      SECURITY_BASELINE_TOKEN: ${{ secrets.SECURITY_BASELINE_TOKEN }}
+
+  dashboard:
+    name: Build fleet dashboard
+    needs:
+      - build-matrix
+      - scan
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.SECURITY_BASELINE_TOKEN || github.token }}
+      REPOSITORIES: ${{ needs.build-matrix.outputs.repositories }}
+    steps:
+      - name: Clone security baseline repository
+        run: |
+          set -euo pipefail
+          git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" security-baseline
+
+      - name: Scan repositories for dashboard
+        run: |
+          set -euo pipefail
+          mkdir -p dashboard-results
+          python3 - <<'PY' "$REPOSITORIES" > repositories.txt
+          import json
+          import sys
+          for repository in json.loads(sys.argv[1]):
+              print(repository)
+          PY
+
+          while IFS= read -r repository; do
+            safe_name="${repository//\//__}"
+            target_dir="dashboard-target-${safe_name}"
+            report_json="dashboard-results/${safe_name}.json"
+            report_md="dashboard-results/${safe_name}.md"
+
+            git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${repository}.git" "$target_dir"
+
+            if python3 security-baseline/scripts/security_baseline_scan.py "$target_dir" \
+              --policy security-baseline/configs/security-baseline-policy.yml \
+              --output "$report_md" \
+              --json-output "$report_json" \
+              --repository-name "$repository"; then
+              echo "Dashboard scan passed for ${repository}"
+            else
+              echo "Dashboard scan found findings for ${repository}"
+            fi
+          done < repositories.txt
+
+      - name: Publish fleet dashboard
+        run: |
+          set -euo pipefail
+          python3 security-baseline/scripts/security_dashboard.py dashboard-results/*.json \
+            --title "Security Baseline Fleet Dashboard" \
+            --markdown-output security-baseline-dashboard.md \
+            --html-output security-baseline-dashboard.html
+          cat security-baseline-dashboard.md >> "$GITHUB_STEP_SUMMARY"
