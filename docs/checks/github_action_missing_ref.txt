@@ -1,0 +1,33 @@
+Check: GitHub Action ref must be present
+Rule ID: github_action_missing_ref
+Severity: high
+Matching fixture repos: 05-action-ref-present-pass, 05-action-ref-missing-fail
+
+What it checks
+This check scans GitHub Actions workflow files under .github/workflows for external actions used without any @ref.
+
+What it reports on
+It reports a finding when a workflow has a uses: value like actions/checkout with no version, branch, tag, or commit SHA.
+
+Good example: passes
+Matching fixture: 05-action-ref-present-pass
+
+steps:
+  - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332
+
+Bad example: should not pass
+Matching fixture: 05-action-ref-missing-fail
+
+steps:
+  - uses: actions/checkout
+
+Design
+An action reference without an explicit ref is ambiguous and cannot be reviewed as a stable dependency. The scanner treats this as high severity because it is even less controlled than using a mutable tag.
+
+What we are resolving
+This prevents workflows from depending on implicit or unclear action versions.
+
+How to improve with more time
+- Explain whether GitHub itself rejects or interprets each no-ref form.
+- Add structured parsing of workflow YAML instead of line-based regex matching so the scanner sees workflow steps more like GitHub does, reducing missed unsafe action references and false findings.
+- Include autofix guidance that resolves a chosen action version to a commit SHA.

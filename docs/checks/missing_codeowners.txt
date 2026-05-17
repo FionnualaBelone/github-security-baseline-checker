@@ -1,0 +1,39 @@
+Check: Repository should have CODEOWNERS
+Rule ID: missing_codeowners
+Severity: medium
+Matching fixture repos: 01-codeowners-pass, 01-codeowners-fail
+
+What it checks
+This check looks for a CODEOWNERS file in one of the accepted locations:
+
+CODEOWNERS
+.github/CODEOWNERS
+docs/CODEOWNERS
+
+What it reports on
+It reports a finding when none of those files exist.
+
+Good example: passes
+Matching fixture: 01-codeowners-pass
+
+File: .github/CODEOWNERS
+
+* @security-team
+.github/workflows/* @platform-team @security-team
+
+Bad example: should not pass
+Matching fixture: 01-codeowners-fail
+
+No CODEOWNERS file exists in the repository.
+
+Design
+CODEOWNERS helps route code review to the people or teams responsible for sensitive files. It is especially useful for workflows, deployment code, infrastructure, and security-sensitive configuration.
+
+What we are resolving
+This reduces the risk that important changes are merged without review from the right owners.
+
+How to improve with more time
+- Validate that CODEOWNERS entries reference real users or teams.
+- Require specific ownership for .github/workflows.
+- Check that branch protection requires code owner reviews.
+- Report uncovered sensitive paths.

@@ -1,0 +1,36 @@
+Security Baseline Checks Index
+
+This folder documents the active checks in the scanner.
+
+Each check document includes:
+- the check name
+- the scanner rule ID
+- the matching pass/fail fixture repositories
+- what the check reports
+- examples of passing and failing input
+- design notes and future improvements
+
+Fixture repo to check document mapping:
+
+00-pass-all
+  Baseline repository that should pass all active checks.
+
+01-codeowners-pass
+01-codeowners-fail
+  See missing_codeowners.txt
+
+02-dependabot-pass
+02-dependabot-fail
+  See missing_dependabot.txt
+
+03-workflow-permissions-pass
+03-workflow-permissions-fail
+  See missing_workflow_permissions.txt
+
+04-action-full-sha-pass
+04-action-full-sha-fail
+  See github_action_not_pinned.txt
+
+05-action-ref-present-pass
+05-action-ref-missing-fail
+  See github_action_missing_ref.txt

@@ -1,0 +1,43 @@
+Check: Workflow should explicitly declare token permissions
+Rule ID: missing_workflow_permissions
+Severity: medium
+Matching fixture repos: 03-workflow-permissions-pass, 03-workflow-permissions-fail
+
+What it checks
+This check scans each GitHub Actions workflow file under .github/workflows and looks for a permissions: block.
+
+What it reports on
+It reports a finding when a workflow does not explicitly declare GitHub token permissions.
+
+Good example: passes
+Matching fixture: 03-workflow-permissions-pass
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "build"
+
+Bad example: should not pass
+Matching fixture: 03-workflow-permissions-fail
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "build"
+
+Design
+The workflow GITHUB_TOKEN can be granted permissions such as reading contents, writing issues, or publishing packages. Explicit permissions make the workflow's token access visible in code instead of relying on repository or organization defaults.
+
+What we are resolving
+This reduces accidental over-permissioning and makes reviews easier. The current scanner does not prove the permissions are truly least privilege; it only requires that they are declared.
+
+How to improve with more time
+- Parse YAML and distinguish top-level permissions from job-level permissions.
+- Flag dangerous values such as write-all.
+- Compare permissions against detected workflow behavior.
+- Offer suggested permissions based on common actions and gh commands.

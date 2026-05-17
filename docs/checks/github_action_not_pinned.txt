@@ -1,0 +1,34 @@
+Check: GitHub Action ref must be a full commit SHA
+Rule ID: github_action_not_pinned
+Severity: high
+Matching fixture repos: 04-action-full-sha-pass, 04-action-full-sha-fail
+
+What it checks
+This check scans GitHub Actions workflow files under .github/workflows for steps that use external actions with a mutable ref, such as @v4, @main, or @master.
+
+What it reports on
+It reports a finding when a workflow references an external action with a ref that is not a full 40-character commit SHA.
+
+Good example: passes
+Matching fixture: 04-action-full-sha-pass
+
+steps:
+  - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332
+
+Bad example: should not pass
+Matching fixture: 04-action-full-sha-fail
+
+steps:
+  - uses: actions/checkout@v4
+
+Design
+GitHub Actions are executable supply-chain dependencies. A tag like @v4 can move over time, which means the code that runs in CI can change without a workflow file changing. A full commit SHA makes the executed action version stable and reviewable.
+
+What we are resolving
+This reduces the risk that a workflow silently starts running different action code because a tag or branch changed upstream.
+
+How to improve with more time
+- Verify the commit SHA belongs to the expected action repository.
+- Add an allowlist with owners, reasons, and expiry dates for rare exceptions.
+- Detect Docker actions and reusable workflows with similar pinning rules.
+- Offer an automated report that suggests the latest reviewed SHA for common actions.

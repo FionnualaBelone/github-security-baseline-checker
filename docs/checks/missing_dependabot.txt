@@ -1,0 +1,41 @@
+Check: Repository should have Dependabot configured
+Rule ID: missing_dependabot
+Severity: medium
+Matching fixture repos: 02-dependabot-pass, 02-dependabot-fail
+
+What it checks
+This check looks for a Dependabot configuration file at:
+
+.github/dependabot.yml
+.github/dependabot.yaml
+
+What it reports on
+It reports a finding when no Dependabot configuration exists.
+
+Good example: passes
+Matching fixture: 02-dependabot-pass
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+Bad example: should not pass
+Matching fixture: 02-dependabot-fail
+
+No .github/dependabot.yml or .github/dependabot.yaml file exists.
+
+Design
+Dependabot configuration keeps dependency update pull requests visible and regular. This local check is intentionally small: it only verifies that the repository has a Dependabot configuration file. It does not duplicate GitHub's built-in CVE detection features.
+
+What we are resolving
+This reduces stale dependency risk and makes dependency update work visible through pull requests.
+
+How to improve with more time
+- Parse the Dependabot file and verify it covers detected ecosystems, such as pip, npm, Docker, or GitHub Actions.
+- Check GitHub repository security settings or APIs to confirm Dependency graph, Dependabot alerts, and Dependabot security updates are enabled for known CVE and advisory coverage.
+- Require github-actions updates for repositories with workflows.
+- Check schedule, grouping, reviewers, and open pull request limits.
+- Link to GitHub's native Dependabot alert results instead of rebuilding a separate CVE scanner.
